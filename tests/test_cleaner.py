@@ -105,8 +105,8 @@ def test_different_accounts_without_revision_marker_are_a_conflict():
     assert statuses(accounts(), accounts("A2", revenue=11)) == ["conflict", "conflict"]
 
 
-def test_same_figures_under_two_ids_are_counted_once():
-    assert statuses(accounts(), accounts("A2")) == ["active", "duplicate"]
+def test_same_figures_under_two_ids_both_stay_active():
+    assert statuses(accounts(), accounts("A2")) == ["active", "active"]
 
 
 def test_revision_order_in_the_file_does_not_matter():

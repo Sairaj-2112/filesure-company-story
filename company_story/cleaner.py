@@ -184,9 +184,8 @@ def _choose_accounts(group, year):
 
     figures = {_figures(r) for r in group}
     if not revisions and len(figures) == 1 and None not in _figures(group[0]):
-        for repeat in group[1:]:
-            repeat.status = "duplicate"
-            repeat.reason = f"Same year and figures as {group[0].id}."
+        # Same figures under different IDs is not proof of a duplicate.
+        # All stay active, and checks.py will flag them for review.
         return
 
     _mark_conflict(group, year)
