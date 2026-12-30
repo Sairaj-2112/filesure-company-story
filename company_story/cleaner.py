@@ -20,6 +20,8 @@ from datetime import date, datetime
 LAKHS_PER_UNIT = {"rupees": 0.00001, "lakhs": 1, "crores": 100}
 # Slash dates are read the Indian way: day/month/year.
 DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y")
+# Years outside this range are treated as unreadable, most likely typing errors.
+PLAUSIBLE_YEARS = range(1850, 2101)
 
 
 @dataclass
@@ -48,16 +50,17 @@ def parse_date(text):
     """Return a date, or None if the text is not in a known format."""
     for pattern in DATE_FORMATS:
         try:
-            return datetime.strptime(text.strip(), pattern).date()
+            day = datetime.strptime(text.strip(), pattern).date()
         except ValueError:
             continue
+        return day if day.year in PLAUSIBLE_YEARS else None
     return None
 
 
 def parse_financial_year(text):
     """Return text like '2018-19' if it is a real financial year, else None."""
     match = re.fullmatch(r"(\d{4})-(\d{2})", text.strip())
-    if match and (int(match[1]) + 1) % 100 == int(match[2]):
+    if match and int(match[1]) in PLAUSIBLE_YEARS and (int(match[1]) + 1) % 100 == int(match[2]):
         return match[0]
     return None
 

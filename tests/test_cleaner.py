@@ -90,6 +90,12 @@ def test_values_that_cannot_be_converted(value, unit):
     assert to_lakhs(value, unit) is None
 
 
+@pytest.mark.parametrize("day, year", [("0001-01-01", "0000-01"), ("9999-12-31", "9999-00")])
+def test_implausible_years_are_unreadable(day, year):
+    assert parse_date(day) is None
+    assert parse_financial_year(year) is None
+
+
 def test_bad_values_are_noted():
     record = clean({"filings": [accounts(unit="millions")]})[0]
 

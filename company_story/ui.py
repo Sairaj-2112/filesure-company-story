@@ -3,6 +3,7 @@
 Text from filings is always passed through escape() before it goes into HTML.
 """
 
+from collections import Counter
 from html import escape
 
 import plotly.graph_objects as go
@@ -40,6 +41,21 @@ STYLES = """
   .table-wrap th:first-child, .table-wrap td:first-child { text-align: left; font-weight: 600;
                 position: sticky; left: 0; background: #fff; }
   .tag { display: block; font-size: .7rem; color: #8a5a06; }
+  .year { font-size: 1.05rem; font-weight: 700; color: #0f766e; margin: 1.3rem 0 .5rem; }
+  .event { border-left: 2px solid #d5dbe2; padding: .15rem 0 .15rem 1rem; margin-bottom: .6rem;
+           max-width: 820px; overflow-wrap: anywhere; }
+  .event.major { background: #fff; border: 1px solid #e2e6eb; border-left: 4px solid #0f766e;
+           border-radius: 10px; padding: .7rem 1rem; }
+  .event-title { font-weight: 650; }
+  .event:not(.major) .event-title { font-weight: 500; font-size: .92rem; color: #465163; }
+  .flag { font-size: .8rem; color: #8a5a06; margin-top: .2rem; }
+  .issue { background: #fff; border: 1px solid #e2e6eb; border-radius: 12px; padding: .9rem 1.1rem;
+           margin-bottom: .7rem; max-width: 820px; overflow-wrap: anywhere; line-height: 1.55; }
+  .badge { font-size: .68rem; font-weight: 700; text-transform: uppercase; border-radius: 5px;
+           padding: .1rem .4rem; margin-right: .4rem; }
+  .badge.high { background: #fbe4de; color: #93321c; }
+  .badge.medium { background: #fdf0d2; color: #7a5005; }
+  .badge.low { background: #e8ecf1; color: #465163; }
 </style>
 """
 
@@ -57,7 +73,8 @@ def header(company, note, record_count):
     st.html(
         f'<div class="eyebrow">Company story</div>'
         f'<div class="company">{escape(company)}</div>'
-        f'<div class="muted">Built from {record_count} filing records{note_html}</div>'
+        f'<div class="muted">Built from {record_count} filing '
+        f'record{"" if record_count == 1 else "s"}{note_html}</div>'
     )
 
 
@@ -200,3 +217,75 @@ def financials_view(results, issues):
     _table(results)
     st.caption("Changes compare consecutive financial years only. "
                "Scroll sideways on a small screen.")
+
+
+def timeline_view(timeline):
+    if not timeline:
+        st.info("This file has nothing to place on a timeline.")
+        return
+    st.caption("Dates are filing dates, not necessarily when something happened. "
+               "Accounts and returns sit under the year they report on.")
+    parts = []
+    for year in timeline:
+        label = f"FY{year.financial_year}" if year.financial_year else "Year not known"
+        parts.append(f'<div class="year">{escape(label)}</div>')
+        if year.accounts_missing:
+            parts.append('<div class="flag">No accounts for this year in this file.</div>')
+        for entry in year.entries:
+            filed = (f"Filed {entry.filed.day} {entry.filed:%b %Y}" if entry.filed
+                     else "Filing date unreadable")
+            details = "".join(f"<div>{escape(line)}</div>" for line in entry.details)
+            flags = "".join(
+                f'<div class="flag">⚠ {escape(i.title)}</div>'
+                for i in entry.issues if i.severity != "low"
+            )
+            major = " major" if entry.is_major else ""
+            parts.append(
+                f'<div class="event{major}"><div class="event-title">{escape(entry.title)}</div>'
+                f'<div class="muted">{filed}<span class="source">'
+                f'{_sources(entry.source_ids)}</span></div>{details}{flags}</div>'
+            )
+    st.html("".join(parts))
+
+
+def quality_view(issues):
+    if not issues:
+        st.success("The checks in this app found no issues. This is not an audit of the data.")
+        return
+    counts = Counter(i.severity for i in issues)
+    st.write(f"**{len(issues)} issues:** {counts['high']} high, {counts['medium']} medium, "
+             f"{counts['low']} low. A flag means please verify, not that a record is wrong.")
+    blocks = []
+    for issue in issues:
+        positions = ", ".join(str(position) for position, _ in issue.records)
+        blocks.append(
+            f'<div class="issue"><span class="badge {issue.severity}">{issue.severity}</span>'
+            f'<strong>{escape(issue.title)}</strong>'
+            f'<div>{escape(issue.explanation)}</div>'
+            f'<div><em>How it is handled:</em> {escape(issue.treatment)}</div>'
+            f'<div class="muted">Source filings: {_sources(issue.source_ids)} · '
+            f'record number in file: {positions}</div></div>'
+        )
+    st.html("".join(blocks))
+
+
+def filings_view(records):
+    st.caption("Every record in the file, including repeats and earlier versions.")
+    st.dataframe(
+        [
+            {"Record": r.position, "Filing ID": r.id, "Type": r.form,
+             "Filed (as supplied)": r.original["filed"], "Status": r.status}
+            for r in records
+        ],
+        hide_index=True,
+    )
+    chosen = st.selectbox(
+        "Inspect a record", records,
+        format_func=lambda r: f"Record {r.position}: {r.id} · {r.form}",
+    )
+    if chosen.reason:
+        st.text(chosen.reason)
+    for note in chosen.notes:
+        st.text(note)
+    st.markdown("**Original record**")
+    st.json(chosen.original)
