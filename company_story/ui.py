@@ -3,6 +3,7 @@
 Text from filings is always passed through escape() before it goes into HTML.
 """
 
+import re
 from collections import Counter
 from html import escape
 
@@ -90,8 +91,6 @@ STYLES = """
   .table-wrap td .pill { display: table; margin-left: auto; }
   .table-wrap td:first-child .pill { margin-left: 0; }
 
-  .year-row { display: grid; grid-template-columns: 110px 1fr; gap: .8rem; }
-  .year { color: #132a4a; font-weight: 700; font-size: .95rem; padding-top: .55rem; }
   .track { border-left: 2px solid #d6dee8; padding: 0 0 1rem 1.3rem; min-width: 0; }
   .event { position: relative; margin-bottom: .55rem; padding: .5rem .9rem;
            overflow-wrap: anywhere; }
@@ -113,13 +112,9 @@ STYLES = """
   .tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: .4rem; }
   .tile { background: #fff; border: 1px solid #e0e6ee; border-radius: 10px; padding: .7rem 1rem; }
   .tile b { display: block; font-size: 1.5rem; color: #132a4a; line-height: 1.2; }
-  .issue { background: #fff; border: 1px solid #e0e6ee; border-left: 4px solid #8d99aa;
-           border-radius: 10px; padding: .85rem 1.1rem; margin-bottom: .65rem;
-           overflow-wrap: anywhere; }
-  .issue.high, .tile.high { border-left: 4px solid #b4452f; }
-  .issue.medium, .tile.medium { border-left: 4px solid #d38b12; }
+  .tile.high { border-left: 4px solid #b4452f; }
+  .tile.medium { border-left: 4px solid #d38b12; }
   .tile.low { border-left: 4px solid #8d99aa; }
-  .issue-title { color: #132a4a; font-weight: 700; margin-left: .45rem; }
   .issue-text { margin: .45rem 0; font-size: .9rem; line-height: 1.6; }
   .handled { background: #f4f6f9; border-radius: 6px; padding: .35rem .7rem; font-size: .82rem;
              margin-bottom: .4rem; }
@@ -130,9 +125,86 @@ STYLES = """
     .card:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .card-value { font-size: 1.2rem; }
     .report-row { grid-template-columns: 1fr; gap: .4rem; padding: 1rem; }
-    .year-row { grid-template-columns: 1fr; gap: .2rem; }
-    .track { margin-left: .4rem; }
     [role="tablist"] { gap: .9rem; }
+  }
+
+  /* Type: Inter where installed, otherwise the system's sans-serif. */
+  html, body, .stApp, .stApp p, .stApp label, .stApp button, .stApp input, .stApp table {
+    font-family: Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
+  .company { letter-spacing: -.015em; }
+  .card-value { font-size: 1.45rem; letter-spacing: -.02em; }
+  .card-value .unit { font-size: .85rem; font-weight: 600; color: #596579; letter-spacing: 0; }
+  .card-value.names { font-size: 1.05rem; letter-spacing: 0; }
+  .section-title { font-size: 1.1rem; margin: 1.3rem 0 .15rem; }
+  .section-note { color: #596579; font-size: .84rem; margin-bottom: .2rem; }
+  .report-row p { font-size: .94rem; color: #22304a; }
+
+  /* Blocks */
+  .cards { grid-auto-rows: 1fr; }
+  .hero, .card, .panel, .tile, .table-wrap, .event.major, [class*="st-key-chart_"],
+  [data-testid="stExpander"] details {
+    border-radius: 12px; box-shadow: 0 1px 2px rgba(19,42,74,.05); }
+  [data-testid="stExpander"] details { background: #fff; border-color: #e0e6ee; }
+  [data-testid="stExpander"] summary p { color: #132a4a; font-weight: 600; }
+  [class*="st-key-issue_high"] details { border-left: 4px solid #b4452f; }
+  [class*="st-key-issue_medium"] details { border-left: 4px solid #d38b12; }
+  [class*="st-key-issue_low"] details { border-left: 4px solid #8d99aa; }
+  .issue-text { margin-top: 0; }
+
+  /* Hover: decoration only, nothing depends on it. Only transforms, shadows and
+     colours change, so the layout never shifts. */
+  .card, .event.major { transition: transform .25s ease, box-shadow .25s ease; }
+  .tile, .report-row, .table-wrap tbody td, [data-testid="stExpander"] details,
+  [data-testid="stExpander"] summary {
+    transition: background-color .25s ease, border-color .25s ease, box-shadow .25s ease; }
+  .stApp button, .stApp button p {
+    transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
+  .report-row:first-child { border-radius: 12px 12px 0 0; }
+  .report-row:last-child { border-radius: 0 0 12px 12px; }
+  .report-row:only-child { border-radius: 12px; }
+  .stApp button:focus-visible, .stApp summary:focus-visible {
+    outline: 2px solid #0f766e; outline-offset: 2px; }
+
+  /* Mouse and trackpad only, so a tap does not leave a touch screen stuck on hover. */
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(19,42,74,.12); }
+    .event.major:hover { transform: translateY(-2px);
+                         box-shadow: 0 6px 14px rgba(19,42,74,.11); }
+    .tile:hover { box-shadow: 0 4px 14px rgba(19,42,74,.10); }
+    .report-row:hover { background: #f4faf9; box-shadow: inset 0 0 0 1px #a9d3ce; }
+    .table-wrap tbody tr:hover td { background: #f1f5f9; }
+    [data-testid="stExpander"] details:hover { box-shadow: 0 4px 14px rgba(19,42,74,.10); }
+    [data-testid="stExpander"] summary:hover { background: #f4f7fa; }
+    /* The left edge keeps its severity colour. */
+    [class*="st-key-issue_"] details:hover {
+      border-top-color: #8796ad; border-right-color: #8796ad; border-bottom-color: #8796ad; }
+    .stApp button[data-testid="stBaseButton-secondary"]:hover,
+    .stApp button[data-variant="segmented_control"][aria-checked="false"]:hover {
+      background-color: #eaf5f3; color: #0b5c55; border-color: #0f766e; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    .card:hover, .event.major:hover { transform: none; }
+  }
+
+  /* Timeline rows inside each year */
+  .track { padding-bottom: .2rem; margin-left: .45rem; }
+  .gap { margin-left: 0; }
+
+  .legend { gap: .5rem; margin-top: .1rem; }
+  .legend span { background: #fff; border: 1px solid #e0e6ee; border-radius: 999px;
+                 padding: .15rem .65rem; }
+  .legend i.striped { background: repeating-linear-gradient(
+      45deg, #d38b12 0 3px, #fbe3ae 3px 5px) !important; }
+
+  /* Phones: one card per row, readable text, header clear of Streamlit's top bar. */
+  @media (max-width: 640px) {
+    .block-container { padding-top: 4rem; }
+    .cards { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+    .card-label { min-height: 0; }
+    .eyebrow, .card-label, .card-foot, .source, .pill, .table-wrap th,
+    .table-wrap .sub { font-size: .75rem; }
+    [role="tablist"] { gap: .4rem; }
   }
 </style>
 """
@@ -152,6 +224,19 @@ def _chips(ids):
 
 def _pill(text, colour):
     return f'<span class="pill {colour}">{escape(text)}</span>'
+
+
+def _plain(text):
+    """Stop text from a filing being read as Markdown or a link in widget labels."""
+    text = re.sub(r"([\\`*_{}\[\]()#+\-.!|>~<$:])", r"\\\1", text)
+    # Web and email addresses are linked automatically, even when escaped.
+    # An invisible space breaks them up.
+    return re.sub(r"(?i)(?<=www)(?=\\\.)|(?=@)|(?<=@)|(?<=:)(?=//)", "\u200b", text)
+
+
+def _section(title, note=""):
+    note_html = f'<div class="section-note">{escape(note)}</div>' if note else ""
+    st.html(f'<div class="section-title">{escape(title)}</div>{note_html}')
 
 
 def header(company, note, record_count):
@@ -181,11 +266,14 @@ def summary_cards(cards):
         if note.startswith("FY"):
             note = f"Financial year {note[2:]}"
         # A long list of source IDs would swamp the card.
+        value = escape(card.value)
+        if value.endswith(" lakh"):
+            value = f'{value[:-5]} <span class="unit">lakh</span>'
         source = (_chips(card.source_ids) if len(card.source_ids) <= 4
                   else f"{len(card.source_ids)} source filings")
         blocks.append(
             f'<div class="card{style}"><div class="card-label">{escape(card.label)}</div>'
-            f'<div class="card-value{value_style}">{escape(card.value)}</div>'
+            f'<div class="card-value{value_style}">{value}</div>'
             f'<div class="card-foot">{escape(note)}<br>{source}</div></div>'
         )
     st.html(f'<div class="cards">{"".join(blocks)}</div>')
@@ -210,6 +298,20 @@ def _short(value):
     return f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
+def _tooltip(result):
+    if "revenue_change" in result.warnings:
+        status = "⚠ Needs verification"
+    elif result.revenue_change.comparability in TAGS:
+        status = f"Comparison: {TAGS[result.revenue_change.comparability][0]}"
+    elif result.is_partial_year:
+        status = "Partial year"
+    else:
+        status = "Reported figure"
+    margin = "unavailable" if result.margin is None else f"{result.margin:.1f}%"
+    # Plotly reads some HTML tags, so filing IDs are escaped.
+    return [result.financial_year, margin, status, _sources(result.source_ids)]
+
+
 def _chart(results, field, title):
     years = [r.financial_year[2:] for r in results]
     values = [getattr(r, field) for r in results]
@@ -230,8 +332,12 @@ def _chart(results, field, title):
         x=years, y=values, text=labels, textposition="outside", textangle=0,
         textfont={"size": 10, "color": NAVY}, cliponaxis=False,
         marker={"color": colours, "pattern": {"shape": patterns}},
-        customdata=[[r.financial_year, ", ".join(r.source_ids)] for r in results],
-        hovertemplate="FY%{customdata[0]}<br>₹%{y:,.2f} lakh<br>%{customdata[1]}<extra></extra>",
+        customdata=[_tooltip(r) for r in results],
+        hovertemplate=(
+            "<b>FY%{customdata[0]}</b><br>" + title + ": <b>₹%{y:,.2f} lakh</b><br>"
+            "Margin: %{customdata[1]}<br>%{customdata[2]}<br>"
+            "Source: %{customdata[3]}<extra></extra>"
+        ),
     ))
 
     for year, r, value in zip(years, results, values):
@@ -253,6 +359,11 @@ def _chart(results, field, title):
                "font": {"size": 14, "color": NAVY}, "x": 0, "xref": "paper"},
         height=330, margin={"l": 0, "r": 0, "t": 48, "b": 0}, showlegend=False,
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", dragmode=False,
+        font={"family": "Inter, Segoe UI, Arial, sans-serif"},
+        # "x" shows the tooltip anywhere in a year's column, even over a tiny bar.
+        hovermode="x",
+        hoverlabel={"bgcolor": "#fff", "bordercolor": NAVY, "align": "left",
+                    "font": {"size": 12, "color": NAVY}},
     )
     figure.update_xaxes(type="category", fixedrange=True, tickfont={"size": 10},
                         title={"text": "Financial year", "font": {"size": 11}})
@@ -317,6 +428,7 @@ def financials_view(results, issues):
             st.html(f'<div class="notice"><strong>⚠ {escape(issue.title)}.</strong> '
                     f'{escape(issue.explanation)}</div>')
 
+    _section("Performance by year", "Hover over or tap a year for details.")
     left, right = st.columns(2)
     with left:
         _chart(results, "revenue", "Revenue")
@@ -325,13 +437,36 @@ def financials_view(results, issues):
     legend = [(TEAL, "Reported"), (RED, "Loss"), (AMBER, "Needs verification (striped)"),
               (GREY, "Partial year")]
     st.html('<div class="legend">' + "".join(
-        f'<span><i style="background:{colour}"></i>{text}</span>' for colour, text in legend
+        f'<span><i class="{"striped" if colour == AMBER else ""}" '
+        f'style="background:{colour}"></i>{text}</span>' for colour, text in legend
     ) + "<span>1 lakh = ₹1,00,000</span></div>")
 
-    st.html('<div class="section-title">Year by year</div>')
+    _section("Year by year")
     _table(results)
     st.caption("Changes compare consecutive financial years only. "
                "Scroll sideways on a small screen.")
+
+
+def _event(entry):
+    filed = (f"Filed {entry.filed.day} {entry.filed:%b %Y}" if entry.filed
+             else "Filing date unreadable")
+    details = "".join(f"<div>{escape(line)}</div>" for line in entry.details)
+    flags = "".join(
+        f'<div class="flag">'
+        f'{_pill("⚠ " + i.title, "red" if i.severity == "high" else "amber")}</div>'
+        for i in entry.issues if i.severity != "low"
+    )
+    major = " major" if entry.is_major else ""
+    return (
+        f'<div class="event{major}"><div class="event-top">'
+        f'<span class="event-title">{escape(entry.title)}</span>'
+        f'<span class="event-date">{filed}{_chips(entry.source_ids)}</span></div>'
+        f'<div class="event-body">{details}</div>{flags}</div>'
+    )
+
+
+def _flagged(entry):
+    return any(i.severity != "low" for i in entry.issues)
 
 
 def timeline_view(timeline):
@@ -340,31 +475,24 @@ def timeline_view(timeline):
         return
     st.caption("Dates are filing dates, not necessarily when something happened. "
                "Accounts and returns sit under the year they report on.")
-    rows = []
+    focus = st.toggle("Show only major events and flagged filings", key="timeline_focus")
+
     for year in timeline:
+        entries = [e for e in year.entries if not focus or e.is_major or _flagged(e)]
+        if not entries and not year.accounts_missing:
+            continue
         label = f"FY{year.financial_year}" if year.financial_year else "Year not known"
-        parts = []
+        summary = f"{len(entries)} filing{'' if len(entries) == 1 else 's'}"
+        flagged = sum(_flagged(e) for e in entries)
+        if flagged:
+            summary += f" · ⚠ {flagged} flagged"
         if year.accounts_missing:
-            parts.append('<div class="gap">No accounts for this year in this file.</div>')
-        for entry in year.entries:
-            filed = (f"Filed {entry.filed.day} {entry.filed:%b %Y}" if entry.filed
-                     else "Filing date unreadable")
-            details = "".join(f"<div>{escape(line)}</div>" for line in entry.details)
-            flags = "".join(
-                f'<div class="flag">'
-                f'{_pill("⚠ " + i.title, "red" if i.severity == "high" else "amber")}</div>'
-                for i in entry.issues if i.severity != "low"
-            )
-            major = " major" if entry.is_major else ""
-            parts.append(
-                f'<div class="event{major}"><div class="event-top">'
-                f'<span class="event-title">{escape(entry.title)}</span>'
-                f'<span class="event-date">{filed}{_chips(entry.source_ids)}</span></div>'
-                f'<div class="event-body">{details}</div>{flags}</div>'
-            )
-        rows.append(f'<div class="year-row"><div class="year">{escape(label)}</div>'
-                    f'<div class="track">{"".join(parts)}</div></div>')
-    st.html("".join(rows))
+            summary += " · no accounts"
+        with st.expander(f"{_plain(label)}  —  {summary}", expanded=True):
+            gap = ('<div class="gap">No accounts for this year in this file.</div>'
+                   if year.accounts_missing else "")
+            events = "".join(_event(e) for e in entries)
+            st.html(f'{gap}<div class="track">{events}</div>')
 
 
 def quality_view(issues):
@@ -379,20 +507,27 @@ def quality_view(issues):
     ) + "</div>")
     st.caption(f"{len(issues)} issue{'' if len(issues) == 1 else 's'} in total. "
                "A flag means please verify, not that a record is wrong.")
-    colours = {"high": "red", "medium": "amber", "low": "grey"}
-    blocks = []
-    for issue in issues:
+
+    choice = st.segmented_control(
+        "Show severity", ["All", "High", "Medium", "Low"], default="All", key="severity"
+    ) or "All"
+    shown = [i for i in issues if choice == "All" or i.severity == choice.lower()]
+    if not shown:
+        st.info(f"No {choice.lower()}-severity issues.")
+
+    colours = {"high": "red", "medium": "orange", "low": "gray"}
+    for number, issue in enumerate(shown):
+        label = f":{colours[issue.severity]}-badge[{issue.severity.title()}] {_plain(issue.title)}"
         positions = ", ".join(str(position) for position, _ in issue.records)
-        blocks.append(
-            f'<div class="issue {issue.severity}">'
-            f'{_pill(issue.severity.upper(), colours[issue.severity])}'
-            f'<span class="issue-title">{escape(issue.title)}</span>'
-            f'<div class="issue-text">{escape(issue.explanation)}</div>'
-            f'<div class="handled"><strong>Treatment:</strong> {escape(issue.treatment)}</div>'
-            f'<div class="muted">Source filings {_chips(issue.source_ids)} · '
-            f'record number in file: {positions}</div></div>'
-        )
-    st.html("".join(blocks))
+        with st.container(key=f"issue_{issue.severity}_{number}"):
+            with st.expander(label, expanded=issue.severity == "high"):
+                st.html(
+                    f'<div class="issue-text">{escape(issue.explanation)}</div>'
+                    f'<div class="handled"><strong>Treatment:</strong> '
+                    f'{escape(issue.treatment)}</div>'
+                    f'<div class="muted">Source filings {_chips(issue.source_ids)} · '
+                    f'record number in file: {positions}</div>'
+                )
 
 
 def filings_view(records):
@@ -409,7 +544,7 @@ def filings_view(records):
         column_config={"Record": st.column_config.NumberColumn(width="small")},
     )
 
-    st.html('<div class="section-title">Inspect a record</div>')
+    _section("Inspect a record")
     chosen = st.selectbox(
         "Inspect a record", records, label_visibility="collapsed",
         format_func=lambda r: f"Record {r.position}: {r.id} · {r.form}",
