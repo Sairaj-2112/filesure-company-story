@@ -1,29 +1,45 @@
-"""Company Story: starter page (Stage 1)."""
+"""Company Story: page layout. The logic lives in the company_story package."""
+
+from pathlib import Path
 
 import streamlit as st
 
-st.set_page_config(page_title="Company Story", page_icon="📄", layout="centered")
+from company_story import ui
+from company_story.analysis import analyse
+from company_story.checks import run_checks
+from company_story.cleaner import clean
+from company_story.loader import LoadError, load_filings
+from company_story.story import build_story
 
-st.caption("FILING INTELLIGENCE")
-st.title("Company Story")
-st.write(
-    "Turn a company's filings into a clear account of what happened, how it "
-    "performed, and which records need a closer look."
+DATASET = Path(__file__).parent / "data" / "filings.json"
+
+st.set_page_config(page_title="Company Story", page_icon="📄", layout="wide")
+ui.apply_styles()
+
+try:
+    data = load_filings(DATASET)
+except LoadError as error:
+    st.error(str(error))
+    st.stop()
+
+records = clean(data)
+issues = run_checks(records)
+results = analyse(records, issues)
+story = build_story(data["company"], records, results, issues)
+
+note = data.get("note")
+ui.header(data["company"], note if isinstance(note, str) else "", len(records))
+ui.summary_cards(story.cards)
+
+story_tab, financials_tab, timeline_tab, quality_tab, filings_tab = st.tabs(
+    ["Story", "Financials", "Timeline", "Data quality", "Filings"]
 )
+with story_tab:
+    ui.story_view(story)
+with financials_tab:
+    ui.financials_view(results, issues)
+for tab in (timeline_tab, quality_tab, filings_tab):
+    with tab:
+        st.info("This section is being built.")
 
-st.divider()
-
-sections = [
-    ("Timeline", "Important company events, year by year."),
-    ("Financials", "Revenue and profit, compared in one unit."),
-    ("Data quality", "Issues found, with their source filings."),
-]
-
-for column, (heading, description) in zip(st.columns(3), sections):
-    with column, st.container(border=True):
-        st.subheader(heading)
-        st.write(description)
-        st.caption("Coming soon")
-
-st.divider()
 st.caption("Built for the FileSure AI Builder Intern assignment.")
