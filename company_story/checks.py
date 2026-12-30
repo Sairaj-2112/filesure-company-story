@@ -77,6 +77,16 @@ def _incorporation(records):
     found = [r for r in _counted(records) if r.form == "Incorporation" and r.filed]
     return min(found, key=lambda r: r.filed) if found else None
 
+def partial_year_start(records):
+    """Start year of the first, incomplete financial year, or None.
+
+    It is based on the incorporation filing date. A company incorporated on
+    1 April has a full first year.
+    """
+    incorporation = _incorporation(records)
+    if incorporation and (incorporation.filed.month, incorporation.filed.day) != (4, 1):
+        return _year_of(incorporation.filed)
+    return None
 
 def _accounts_by_year(records, statuses=("active",)):
     years = {}
@@ -314,11 +324,7 @@ def _check_missing_years(records):
 
 
 def _check_revenue(records):
-    incorporation = _incorporation(records)
-    partial = None
-    if incorporation and (incorporation.filed.month, incorporation.filed.day) != (4, 1):
-        partial = _year_of(incorporation.filed)
-
+    partial = partial_year_start(records)
     accounts = _accounts_by_year(records)
     # Active records for one year always have the same figures.
     revenue = {y: g[0].lakhs["revenue"] for y, g in accounts.items()}

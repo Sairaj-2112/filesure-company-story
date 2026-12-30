@@ -1,10 +1,11 @@
 import copy
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
-from company_story.checks import run_checks
+from company_story.checks import partial_year_start, run_checks
 from company_story.cleaner import clean
 from company_story.loader import load_filings
 
@@ -131,7 +132,7 @@ def test_conflicting_accounts():
 
 
 @pytest.mark.parametrize("new, flagged", [(49, True), (50, False), (300, False), (301, True)])
-def test_revenue_thresholds(new, flagged):
+def test_revenue_thresholds(new: Literal[49] | Literal[50] | Literal[300] | Literal[301], flagged: bool):
     found = codes(accounts("A1", 2019), accounts("A2", 2020, revenue=new))
 
     assert ("revenue_change" in found) is flagged
@@ -154,6 +155,13 @@ def test_partial_first_year_is_caveated_even_for_a_small_change():
     assert "partial_year" in codes(incorporated(), *pair)
     assert "partial_year" not in codes(incorporated("2018-04-01"), *pair)
 
+@pytest.mark.parametrize("filed, expected", [
+    ("2018-07-01", 2018), ("2019-02-01", 2018), ("2018-04-01", None),
+])
+def test_partial_year_start(filed: Literal['2018-07-01'] | Literal['2019-02-01'] | Literal['2018-04-01'], expected: None | Literal[2018]):
+    records = clean({"filings": [incorporated(filed)]})
+
+    assert partial_year_start(records) == expected
 
 def test_missing_accounts_and_returns():
     found = check(accounts("A1", 2019), accounts("A2", 2021))
@@ -194,7 +202,7 @@ def test_repayment_without_a_matching_loan():
         (accounts("A1", 2019, revenue=1, profit=2), "profit_above_revenue"),
     ],
 )
-def test_record_rules(record, code):
+def test_record_rules(record: dict, code: Literal['invalid_field'] | Literal['unknown_form'] | Literal['invalid_year'] | Literal['unreadable_date'] | Literal['date_format'] | Literal['future_date'] | Literal['filed_before_year_end'] | Literal['negative_revenue'] | Literal['profit_above_revenue']):
     assert code in codes(record)
 
 
@@ -208,7 +216,7 @@ def test_event_before_incorporation():
     ("Director left", "A", False), ("Director left", "Z", True),
     ("Director joined", "C", False), ("Director joined", "A", True),
 ])
-def test_director_changes(form, name, flagged):
+def test_director_changes(form: Literal['Director left'] | Literal['Director joined'], name: Literal['A'] | Literal['Z'] | Literal['C'], flagged: bool):
     found = codes(incorporated(), filing("D1", form, "2020-01-01", name=name))
 
     assert ("director_mismatch" in found) is flagged
