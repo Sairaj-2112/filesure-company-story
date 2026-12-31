@@ -143,7 +143,7 @@ STYLES = """
   .cards { grid-auto-rows: 1fr; }
   .hero, .card, .panel, .tile, .table-wrap, .event.major, [class*="st-key-chart_"],
   [data-testid="stExpander"] details {
-    border-radius: 12px; box-shadow: 0 1px 2px rgba(19,42,74,.05); }
+    border-radius: 12px; box-shadow: 0 2px 10px rgba(19,42,74,.08); }
   [data-testid="stExpander"] details { background: #fff; border-color: #e0e6ee; }
   [data-testid="stExpander"] summary p { color: #132a4a; font-weight: 600; }
   [class*="st-key-issue_high"] details { border-left: 4px solid #b4452f; }
@@ -205,6 +205,23 @@ STYLES = """
     .eyebrow, .card-label, .card-foot, .source, .pill, .table-wrap th,
     .table-wrap .sub { font-size: .75rem; }
     [role="tablist"] { gap: .4rem; }
+  }
+
+  /* Selected tab: a pale teal highlight above the usual underline. */
+  [role="tablist"] { gap: .5rem; }
+  [role="tab"] { padding-left: .8rem; padding-right: .8rem; border-radius: 8px 8px 0 0; }
+  [role="tab"][aria-selected="true"] { background: #e3f2f0; }
+  [role="tab"][aria-selected="true"] p { color: #0b5c55; }
+
+  /* Phones: spread the five tabs across the width; tight padding keeps them all visible. */
+  @media (max-width: 640px) {
+    [role="tablist"] { gap: 0; justify-content: space-between; }
+    [role="tab"] { padding-left: .2rem; padding-right: .2rem; }
+  }
+  /* Very narrow phones: slightly smaller tab text leaves room around each label. */
+  @media (max-width: 380px) {
+    [role="tab"] p { font-size: .81rem; }
+    [role="tab"] { padding-left: .3rem; padding-right: .3rem; }
   }
 </style>
 """
